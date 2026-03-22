@@ -1,0 +1,104 @@
+name: 🤖 Android APK 빌드
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: APK 빌드
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. 코드 체크아웃 ──────────────────────────────────────
+      - name: 📥 코드 받기
+        uses: actions/checkout@v4
+
+      # ── 2. JDK 17 설치 ────────────────────────────────────────
+      - name: ☕ JDK 17 설치
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      # ── 3. Gradle 직접 설치 후 wrapper jar 생성 ───────────────
+      #   gradle-wrapper.jar 는 배포판 zip 안에 없는 별도 파일이므로
+      #   Gradle 바이너리로 `gradle wrapper` 명령을 실행해 직접 생성합니다.
+      - name: 🔧 Gradle 설치 및 wrapper 생성
+        run: |
+          GRADLE_VERSION="8.4"
+          ZIP="/tmp/gradle-${GRADLE_VERSION}-bin.zip"
+
+          echo "▶ Gradle ${GRADLE_VERSION} 다운로드..."
+          curl -fsSL \
+            "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+            -o "$ZIP"
+
+          echo "▶ 압축 해제..."
+          unzip -q "$ZIP" -d /tmp/gradle_home
+
+          GRADLE_BIN="/tmp/gradle_home/gradle-${GRADLE_VERSION}/bin/gradle"
+          chmod +x "$GRADLE_BIN"
+
+          echo "▶ gradle wrapper 생성..."
+          "$GRADLE_BIN" wrapper \
+            --gradle-version="${GRADLE_VERSION}" \
+            --distribution-type=bin \
+            -p "$(pwd)"
+
+          echo "▶ 생성된 파일 확인:"
+          ls -lh gradle/wrapper/
+
+      # ── 4. Gradle 캐시 ────────────────────────────────────────
+      - name: 📦 Gradle 캐시
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      # ── 5. gradlew 실행 권한 ──────────────────────────────────
+      - name: 🔑 gradlew 실행 권한
+        run: chmod +x gradlew
+
+      # ── 6. Debug APK 빌드 ─────────────────────────────────────
+      - name: 🔨 Debug APK 빌드
+        run: ./gradlew assembleDebug --stacktrace --no-daemon
+
+      # ── 7. APK 확인 ───────────────────────────────────────────
+      - name: 📋 빌드 결과 확인
+        run: find . -name "*.apk" -exec ls -lh {} \;
+
+      # ── 8. APK 업로드 ─────────────────────────────────────────
+      - name: 📤 APK 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: xware-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      # ════════════════════════════════════════════════════════
+      # (선택) Release APK 서명 빌드
+      # Secrets 등록: KEYSTORE_BASE64 / STORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
+      # ════════════════════════════════════════════════════════
+      # - name: 🔐 Release APK 빌드
+      #   if: github.ref == 'refs/heads/main'
+      #   run: |
+      #     echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/release.jks
+      #     ./gradlew assembleRelease \
+      #       -Pandroid.injected.signing.store.file=$(pwd)/app/release.jks \
+      #       -Pandroid.injected.signing.store.password="${{ secrets.STORE_PASSWORD }}" \
+      #       -Pandroid.injected.signing.key.alias="${{ secrets.KEY_ALIAS }}" \
+      #       -Pandroid.injected.signing.key.password="${{ secrets.KEY_PASSWORD }}"
+      # - name: 📤 Release APK 업로드
+      #   if: github.ref == 'refs/heads/main'
+      #   uses: actions/upload-artifact@v4
+      #   with:
+      #     name: xware-release-apk
+      #     path: app/build/outputs/apk/release/app-release.apk
