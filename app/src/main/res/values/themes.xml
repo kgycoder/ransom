@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 상태바 / 내비게이션 바가 없는 전체화면 테마 -->
+    <style name="Theme.XWare" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#060610</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:statusBarColor">#060610</item>
+        <item name="android:navigationBarColor">#060610</item>
+    </style>
+</resources>
